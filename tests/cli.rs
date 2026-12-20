@@ -493,3 +493,47 @@ fn paired_noise_and_resume() {
     assert_eq!(v["short_trace"], true);
     assert_eq!(v["wins"], 1);
 }
+
+#[test]
+fn offline_lab() {
+    let dir = fresh("images");
+    fs::create_dir_all(&dir).unwrap();
+    let (a, b, out) = (dir.join("a.ppm"), dir.join("b.ppm"), dir.join("pack.json"));
+    fs::write(&a, b"P6\n2 1\n255\n\0\0\0\xff\xff\xff").unwrap();
+    fs::write(&b, b"P6\n2 1\n255\n\0\0\0\0\0\0").unwrap();
+    let texture = || ember(&["texture", s(&a), s(&out), "--opaque-srgb-scenery", "--json"]);
+    success(&texture());
+    assert_eq!(read_json(&out)[1][0], json!([1, 1, [188, 188, 188]]));
+    failure(&texture(), "publish");
+    let diff = |pose: &str| {
+        ember(&[
+            "visual",
+            s(&a),
+            s(&b),
+            "--pose",
+            "hud",
+            "--test-pose",
+            pose,
+            "--json",
+        ])
+    };
+    failure(&diff("elsewhere"), "poses");
+    assert_eq!(
+        success(&diff("hud"))["inclusive_bounds"],
+        json!([1, 0, 1, 0])
+    );
+    let plan = success(&ember(&[
+        "plan",
+        "stk",
+        "--help-file",
+        s(&fixture("stk-help.txt")),
+        "--target-fps",
+        "30",
+        "--budget-min",
+        "18",
+        "--dry-run",
+        "--json",
+    ]));
+    assert_eq!(plan["evidence"], "offline");
+    assert_eq!(plan["candidates"].as_array().unwrap().len(), 3);
+}

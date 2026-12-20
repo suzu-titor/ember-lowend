@@ -21,3 +21,5 @@
 !tests/fixtures/candidate.csv
 !tests/fixtures/stock.json
 !tests/fixtures/candidate.json
+*.ppm
+.ember-*.tmp

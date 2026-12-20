@@ -1,5 +1,7 @@
 use ember::{
-    Manifest, doctor,
+    Manifest,
+    adapters::stk,
+    doctor,
     report::{self, Run},
     trace,
 };
@@ -8,10 +10,15 @@ use std::{fs::File, path::Path, process::ExitCode};
 
 const HELP: &str = r#"Ember | local frame pacing research
   ember doctor
+  ember analyze stk (--help-file FILE | --exe TRUSTED_ABSOLUTE_PATH)
+  ember plan stk (--help-file FILE | --exe TRUSTED_ABSOLUTE_PATH) --target-fps 30 --budget-min 18 --dry-run
   ember import --csv FILE --manifest FILE --out NEW_FILE
   ember compare BASELINE CANDIDATE
   ember schedule --pairs 5 --seconds 90 --budget-min 60
   ember series DIRECTORY --pairs 5
+  ember texture SCENERY.ppm NEW_PACK.json --opaque-srgb-scenery
+  ember geometry GRID.json NEW_LOD.json
+  ember visual BASE.ppm TEST.ppm --pose ID --test-pose ID
 Append --json for machine-readable output."#;
 
 fn take(args: &mut Vec<String>, key: &str) -> Option<String> {
@@ -52,6 +59,32 @@ fn run(mut args: Vec<String>) -> Result<Value, String> {
             finish(&args)?;
             Ok(doctor::report())
         }
+        "analyze" | "plan" if args.first().is_some_and(|s| s == "stk") => {
+            args.remove(0);
+            let exe = take(&mut args, "--exe");
+            let help = take(&mut args, "--help-file");
+            let plan = if command == "plan" {
+                if !flag(&mut args, "--dry-run") {
+                    return Err("plan requires --dry-run".into());
+                }
+                Some((
+                    number(&mut args, "--target-fps")?,
+                    number(&mut args, "--budget-min")?,
+                ))
+            } else {
+                None
+            };
+            finish(&args)?;
+            let analysis = stk::analyze(
+                exe.as_deref().map(Path::new),
+                help.as_deref().map(Path::new),
+            )?;
+            if let Some((fps, min)) = plan {
+                stk::plan(&analysis, fps, min)
+            } else {
+                Ok(analysis)
+            }
+        }
         "import" => {
             let csv = require(&mut args, "--csv")?;
             let manifest = require(&mut args, "--manifest")?;
@@ -76,6 +109,23 @@ fn run(mut args: Vec<String>) -> Result<Value, String> {
             &Run::load(Path::new(&args[0]))?,
             &Run::load(Path::new(&args[1]))?,
         ),
+        "geometry" if args.len() == 2 => {
+            ember::geometry::convert(Path::new(&args[0]), Path::new(&args[1]))
+        }
+        "texture" => {
+            if !flag(&mut args, "--opaque-srgb-scenery") || args.len() != 2 {
+                return Err("requires two paths and --opaque-srgb-scenery".into());
+            }
+            ember::images::texture(Path::new(&args[0]), Path::new(&args[1]))
+        }
+        "visual" => {
+            let pose = require(&mut args, "--pose")?;
+            let test = require(&mut args, "--test-pose")?;
+            if args.len() != 2 || pose.trim().is_empty() || pose != test {
+                return Err("need two images and identical declared poses".into());
+            }
+            ember::images::visual(Path::new(&args[0]), Path::new(&args[1]))
+        }
         "schedule" => {
             let pairs = number(&mut args, "--pairs")?;
             let seconds = number(&mut args, "--seconds")?;

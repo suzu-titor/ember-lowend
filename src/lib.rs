@@ -38,7 +38,10 @@ pub struct Manifest {
     pub capture: Capture,
     pub target_fps: u32,
 }
+pub mod adapters;
 pub mod doctor;
+pub mod geometry;
+pub mod images;
 pub mod metrics;
 pub mod report;
 pub mod series;
