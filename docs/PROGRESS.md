@@ -1,5 +1,7 @@
 # Evidence log
 
+- 2026-12-20 — [Black Forest](BLACK_FOREST.md) on Intel UHD Vulkan. Four A/A pairs and five complete pairs per candidate. Reduced filtering and grass thinning both failed screening. Engine traces only. PresentMon denied, no uplift verified.
+
 - Resumed clean main at b8f0cf6. Reproduced all 42 original library tests and library Clippy with Rust 1.100.0 on Windows x64 MSVC.
 - dc0050d enabled the CLI and two CI jobs. A clean index export built in release mode, imported both synthetic traces and rejected the reversed comparison. One Windows fixture comparison sampled about 4.1 MiB peak working set for Ember alone. This excludes build tools and diagnostics helpers and does not characterize large traces.
 - de272cb added paired scheduling, analysis and end-to-end tests. Windows and Ubuntu CI passed both increments.

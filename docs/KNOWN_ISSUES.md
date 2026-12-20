@@ -1,6 +1,6 @@
 # Known limitations
 
-- The collector and game were unavailable in checked locations. A listed option does not verify effective settings. The three-minute planning slot is an assumption. Use measured slot times for actual scheduling.
+- The portable lab uses explicit paths. PresentMon ETW access was denied. Native markers cannot establish displayed cadence. The three-minute planning slot is an assumption. Timeouts occurred.
 - CSV selection requires a PID and swap chain. Newer FrameTime-only schemas, game summary scores and display cadence are unsupported. Saved evidence is user-declared. Checks reject obvious fixture mismatches but cannot authenticate arbitrary edits or prove independent runs.
 - Large reports can require several times the input size in RAM. Input limits are rejection ceilings. A crash may leave a hidden staging file. Verify ownership before removing it. Use a local volume supporting hard links.
-- No game configuration, mount, runtime monitor, automatic rollback or capture is installed. Image and mesh studies use restricted interchange formats. No alpha, normals texture, animated object, navigation or collision processing. Poses and asset roles are declared by the operator.
+- The Windows runner isolates saves and uses optional temporary GPU preferences. Forced shell termination can leave a preference behind. See [recovery](BENCHMARKS.md). The PowerShell host exceeds the resident memory target. The scenery experiment requires a separate disposable copy. No persistent player profile, automatic asset mount, gameplay or visual certification.

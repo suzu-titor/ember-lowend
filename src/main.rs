@@ -15,6 +15,7 @@ const HELP: &str = r#"Ember | local frame pacing research
   ember plan stk (--help-file FILE | --exe TRUSTED_ABSOLUTE_PATH) --target-fps 30 --budget-min 18 --dry-run
   ember import --csv FILE --manifest FILE --out NEW_FILE
   ember compare BASELINE CANDIDATE
+  ember stk-native --cpu CPU0.csv --report PERF.csv
   ember schedule --pairs 5 --seconds 90 --budget-min 60
   ember series DIRECTORY --pairs 5
   ember texture SCENERY.ppm NEW_PACK.json --opaque-srgb-scenery
@@ -57,6 +58,12 @@ fn finish(args: &[String]) -> Result<(), String> {
 fn run(mut args: Vec<String>) -> Result<Value, String> {
     let command = args.remove(0);
     match command.as_str() {
+        "stk-native" => {
+            let cpu = require(&mut args, "--cpu")?;
+            let report = require(&mut args, "--report")?;
+            finish(&args)?;
+            ember::native::read(Path::new(&cpu), Path::new(&report))
+        }
         "doctor" => {
             finish(&args)?;
             Ok(doctor::report())
