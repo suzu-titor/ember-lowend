@@ -71,7 +71,18 @@ impl Default for Limits {
 
 /// Read adapter enforcing a total-size and a line-length ceiling, so one
 /// hostile record cannot make the CSV parser buffer unbounded memory.
+#[derive(Clone, Copy, PartialEq)]
+enum Field {
+    Start,
+    Plain,
+    Quoted,
+    Closed,
+}
+
 struct Bounded<R> {
+    field: Field,
+    record: usize,
+    row: usize,
     inner: R,
     total: u64,
     line: usize,
@@ -88,7 +99,45 @@ impl<R: Read> Read for Bounded<R> {
                 format!("input exceeds the {} byte limit", self.limits.max_bytes),
             ));
         }
-        for &b in &buf[..n] {
+        use Field::*;
+        if n == 0 && self.field == Quoted && !buf.is_empty() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("unterminated quote in record {}", self.row),
+            ));
+        }
+        for (i, &b) in buf[..n].iter().enumerate() {
+            let offset = self.total - n as u64 + i as u64;
+            if offset < 3 && b == [0xef, 0xbb, 0xbf][offset as usize] {
+                continue;
+            }
+            self.record += 1;
+            self.field = match (self.field, b) {
+                (Start | Closed, b'"') => Quoted,
+                (Quoted, b'"') => Closed,
+                (Quoted, _) => Quoted,
+                (_, b',') => Start,
+                (_, b'\r' | b'\n') => {
+                    if self.record > 1 {
+                        self.row += 1;
+                    }
+                    self.record = 0;
+                    Start
+                }
+                (Plain, b'"') | (Closed, _) => {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        format!("invalid quoting in record {}", self.row),
+                    ));
+                }
+                _ => Plain,
+            };
+            if self.record > MAX_LINE_BYTES * 4 {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "record exceeds 256 KiB",
+                ));
+            }
             if b == b'\n' || b == b'\r' {
                 self.line = 0;
             } else {
@@ -124,6 +173,9 @@ pub(crate) fn parse_with_limits(
         .flexible(false)
         .from_reader(Bounded {
             inner: reader,
+            field: Field::Start,
+            record: 0,
+            row: 1,
             total: 0,
             line: 0,
             limits,
@@ -263,6 +315,21 @@ pub(crate) fn parse_with_limits(
         ));
     }
 
+    Ok(Trace {
+        intervals,
+        excluded,
+        dropped,
+        selected_rows,
+        other_rows,
+        limitations: limitations(excluded, dropped, other_rows),
+    })
+}
+
+pub(crate) fn limitations(
+    excluded: usize,
+    dropped: Option<usize>,
+    other_rows: usize,
+) -> Vec<String> {
     let mut limitations = vec![
         "intervals are application presentation cadence (MsBetweenPresents), not display or internal frame times".to_string(),
     ];
@@ -282,14 +349,7 @@ pub(crate) fn parse_with_limits(
         ));
     }
 
-    Ok(Trace {
-        intervals,
-        excluded,
-        dropped,
-        selected_rows,
-        other_rows,
-        limitations,
-    })
+    limitations
 }
 
 fn check_capture(c: &Capture) -> Result<(), String> {
@@ -364,10 +424,37 @@ fn parse_interval(s: &str) -> Result<f64, String> {
     if !v.is_finite() {
         return Err("not finite".to_string());
     }
-    if v < 0.0 {
+    if v == 0.0
+        && s.split(['e', 'E'])
+            .next()
+            .unwrap_or_default()
+            .contains(['1', '2', '3', '4', '5', '6', '7', '8', '9'])
+    {
+        return Err("underflow".into());
+    }
+    if v.is_sign_negative() {
         return Err(format!("negative ({v})"));
     }
+    if v != 0.0 && !(1e-6..=86_400_000.0).contains(&v) {
+        return Err("outside 1 ns to 24 h".into());
+    }
     Ok(v)
+}
+
+#[test]
+fn rejects_bad_quotes_and_extreme_values() {
+    for ms in ["\"5", "5\"", "\"5\"x", "1e-999", "1e-310", "1e300", "-0"] {
+        let input = format!("ProcessID,SwapChainAddress,MsBetweenPresents\n1,0x1,{ms}\n1,0x1,30");
+        let capture = Capture {
+            source: SUPPORTED_SOURCE.into(),
+            version: "1".into(),
+            metric: SUPPORTED_METRIC.into(),
+            pid: 1,
+            swap_chain: "0x1".into(),
+            window: "all".into(),
+        };
+        assert!(parse(input.as_bytes(), &capture).is_err(), "{ms}");
+    }
 }
 
 #[cfg(test)]

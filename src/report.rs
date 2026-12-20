@@ -16,7 +16,8 @@ pub struct Run {
 }
 
 fn label(s: &str) -> bool {
-    !s.trim().is_empty()
+    s.trim() == s
+        && !s.is_empty()
         && s.len() <= 128
         && !s.contains(['/', '\\', '@', ':'])
         && !s.chars().any(char::is_control)
@@ -39,6 +40,7 @@ impl Manifest {
             || c.pid == 0
             || c.swap_chain
                 .strip_prefix("0x")
+                .filter(|s| s.len() <= 16 && s.bytes().all(|b| b.is_ascii_hexdigit()))
                 .and_then(|s| u64::from_str_radix(s, 16).ok())
                 .is_none_or(|v| v == 0)
         {
@@ -75,13 +77,21 @@ impl Manifest {
             );
         }
         if self.evidence == "measured"
-            && (self.machine_id.is_none()
+            && (self.machine_id.as_ref().is_none_or(|id| {
+                !(8..=64).contains(&id.len())
+                    || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+                    || matches!(
+                        id.to_ascii_lowercase().as_str(),
+                        "unknown" | "test-only" | "anonymous"
+                    )
+                    || id.to_ascii_lowercase().contains("fixture")
+            }) || self.effective_settings.is_empty()
                 || fields.iter().any(|s| {
                     s.to_lowercase().contains("fixture") || s.to_lowercase().contains("synthetic")
                 }))
         {
             return Err(
-                "measured runs need a local opaque machine_id and non-fixture labels".into(),
+                "measured runs need settings, an opaque machine_id (8-64 ASCII letters, digits or hyphens) and non-fixture labels".into(),
             );
         }
         if self.treatment_keys.iter().collect::<BTreeSet<_>>().len() != self.treatment_keys.len()
@@ -140,18 +150,29 @@ pub fn save(path: &Path, data: &impl Serialize) -> Result<(), String> {
 impl Run {
     pub fn load(path: &Path) -> Result<Self, String> {
         let r: Self = read(path, 128 * 1024 * 1024)?;
-        r.manifest.validate()?;
-        if r.trace.dropped.is_some_and(|n| n > r.trace.selected_rows) {
-            return Err("invalid dropped count".into());
-        }
+        r.validate()?;
         Ok(r)
     }
+    fn validate(&self) -> Result<(), String> {
+        self.manifest.validate()?;
+        let t = &self.trace;
+        if t.excluded > 1
+            || t.selected_rows != t.intervals.len() + t.excluded
+            || t.selected_rows.saturating_add(t.other_rows) > trace::MAX_ROWS
+            || t.dropped.is_some_and(|n| n > t.selected_rows)
+            || t.limitations != trace::limitations(t.excluded, t.dropped, t.other_rows)
+        {
+            return Err("inconsistent trace counts or limitations".into());
+        }
+        Ok(())
+    }
     pub fn summary(&self) -> Result<Value, String> {
+        self.validate()?;
         let m = metrics::compute(&self.trace.intervals, self.manifest.target_fps)?;
         Ok(
             json!({"run":self.manifest.run_id,"profile":self.manifest.profile,"evidence":self.manifest.evidence,
         "metric":"MsBetweenPresents (application presentation cadence, not displayed FPS)",
-        "collector":self.manifest.capture.version,"target_fps":self.manifest.target_fps,"excluded":self.trace.excluded,
+        "selected_rows":self.trace.selected_rows,"low_1_convention":"1000 / mean of slowest ceil(N / 100) intervals in ms","collector":self.manifest.capture.version,"target_fps":self.manifest.target_fps,"excluded":self.trace.excluded,
         "limitations":self.trace.limitations,"other_rows":self.trace.other_rows,"dropped":self.trace.dropped,"metrics":m}),
         )
     }

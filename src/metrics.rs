@@ -99,6 +99,9 @@ pub fn compute(intervals: &[f64], target_fps: u32) -> Result<Metrics, String> {
                 i + 1
             ));
         }
+        if !(1e-6..=86_400_000.0).contains(&t) {
+            return Err(format!("interval #{} outside 1 ns to 24 h", i + 1));
+        }
     }
 
     let n = intervals.len();
@@ -108,7 +111,7 @@ pub fn compute(intervals: &[f64], target_fps: u32) -> Result<Metrics, String> {
     }
 
     let mut sorted = intervals.to_vec();
-    sorted.sort_by(f64::total_cmp);
+    sorted.sort_unstable_by(f64::total_cmp);
 
     let low_count = n.div_ceil(100).max(1);
     let low_mean = sum(&sorted[n - low_count..]) / low_count as f64;
