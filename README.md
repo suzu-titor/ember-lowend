@@ -1,19 +1,30 @@
 # Ember
 
-**[Start here on a new machine — development handoff](docs/NEXT_SESSION.md)** · [Ember Engineering](Ember%20Engineering/) · [Full specification](Ember%20Engineering/EMBER_ENGINEERING.md)
+Ember is a lightweight, offline Rust CLI for investigating frame pacing on low-end PCs. The reference target is a ThinkPad T460 with Intel HD 520. No game performance improvement has been verified.
 
-Ember is a public research prototype for measuring frame pacing on low-end PCs. The Rust library reads legacy PresentMon traces and calculates frame-time statistics. The CLI is unfinished. No game performance gain has been verified.
+[Development handoff](docs/NEXT_SESSION.md) | [Benchmark protocol](docs/BENCHMARKS.md) | [Roadmap](ROADMAP.md) | [Original specification](Ember%20Engineering/EMBER_ENGINEERING.md)
 
-## Check the snapshot
+## Build and reproduce
 
-Use current stable Rust with Cargo and a working platform linker.
+Use stable Rust, Cargo and a native linker. On Windows use the Visual Studio C++ build tools and Windows SDK. From a clean checkout run the following. Use new output names on subsequent imports.
 
 ```sh
-git clone https://github.com/suzu-titor/ember-lowend.git
-cd ember-lowend
-cargo test --locked --lib
+cargo build --release --locked
+./target/release/ember doctor --json
+./target/release/ember import --csv tests/fixtures/stock.csv --manifest tests/fixtures/stock.json --out runs/stock.json
+./target/release/ember import --csv tests/fixtures/candidate.csv --manifest tests/fixtures/candidate.json --out runs/candidate.json
+./target/release/ember compare runs/stock.json runs/candidate.json --json
+./target/release/ember analyze stk --help-file tests/fixtures/stk-help.txt
+./target/release/ember plan stk --help-file tests/fixtures/stk-help.txt --target-fps 30 --budget-min 18 --dry-run
 ```
 
-The test data is synthetic. Tests run without a game, GPU or collector. The [handoff](docs/NEXT_SESSION.md) lists verified checks, unfinished work, draft locations and the next acceptance test.
+Append `--json` for machine-readable output. Use `--help` to list commands. To inspect a trusted installation replace `--help-file FILE` with `--exe ABSOLUTE_PATH`. This executes help and version probes even during planning. Offline help cannot launch programs. No benchmark runs automatically.
 
-No redistribution license has been selected.
+| Evidence | Result |
+| --- | --- |
+| Synthetic stock | 100 intervals, 3070 ms, 32.5733 FPS, 30 ms P99, 10 FPS 1% low |
+| Synthetic candidate | 100 intervals, 2971 ms, 33.6587 FPS, 29 ms P99, 10 FPS 1% low |
+| Local diagnostics | Windows hardware discovery exercised. See [progress](docs/PROGRESS.md). |
+| Game performance | No real capture or verified uplift |
+
+Both fixtures are short. FPS here describes application presentation cadence. A single comparison is descriptive. See [limitations](docs/KNOWN_ISSUES.md) and [contributor checks](CONTRIBUTING.md). Redistribution terms remain undecided.
