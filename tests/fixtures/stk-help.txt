@@ -1,0 +1,5 @@
+Synthetic help fixture for parser tests only
+  --benchmark          Run a benchmark
+  --screensize=WxH     Set screen size
+  --disable-ssao       Disable SSAO
+  --shadows=n          Shadow setting

@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "run_id": "fixture-stock",
+  "evidence": "synthetic",
+  "game": "stk",
+  "game_build": "fixture-1",
+  "adapter_version": "0.1",
+  "machine_class": "test-only",
+  "driver": "fixture",
+  "backend": "fixture",
+  "scene": "synthetic-loop",
+  "camera": "fixed",
+  "power": "ac",
+  "output_px": [
+    1280,
+    720
+  ],
+  "internal_px": [
+    1280,
+    720
+  ],
+  "cap_fps": null,
+  "vsync": false,
+  "profile": "stock-low",
+  "effective_settings": {
+    "ssao": true
+  },
+  "treatment_keys": [],
+  "capture": {
+    "source": "presentmon-csv",
+    "version": "fixture",
+    "metric": "MsBetweenPresents",
+    "pid": 42,
+    "swap_chain": "0x1",
+    "window": "fixture-full"
+  },
+  "target_fps": 30
+}

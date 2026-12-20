@@ -39,3 +39,6 @@ pub struct Manifest {
     pub target_fps: u32,
 }
 pub mod doctor;
+pub mod metrics;
+pub mod report;
+pub mod trace;
