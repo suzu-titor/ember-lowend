@@ -107,6 +107,41 @@ fn read_help_file(path: &Path) -> Result<String, String> {
     String::from_utf8(bytes).map_err(|_| "help file is not UTF-8".into())
 }
 
+/// Only check named system locations. A match is never authority to execute.
+pub fn discover() -> Value {
+    #[cfg(windows)]
+    let roots = ["ProgramFiles", "ProgramFiles(x86)"]
+        .into_iter()
+        .filter_map(|key| std::env::var_os(key).map(|root| (key, std::path::PathBuf::from(root))));
+    #[cfg(not(windows))]
+    let roots = [
+        "/usr/games",
+        "/usr/bin",
+        "/usr/local/bin",
+        "/usr/local/games",
+    ]
+    .into_iter()
+    .map(|key| (key, std::path::PathBuf::from(key)));
+    let mut matches = Vec::new();
+    for (key, root) in roots {
+        let names: &[&str] = if cfg!(windows) {
+            &[
+                "SuperTuxKart/supertuxkart.exe",
+                "SuperTuxKart/bin/supertuxkart.exe",
+                "SuperTuxKart/bin-64/supertuxkart.exe",
+            ]
+        } else {
+            &["supertuxkart"]
+        };
+        for name in names {
+            if root.is_absolute() && root.join(name).is_file() {
+                matches.push(json!({"root":key,"relative":name}));
+            }
+        }
+    }
+    json!({"candidates":matches,"trust":"Unverified locations only. Confirm origin before selecting --exe. Other installations may exist."})
+}
+
 /// Validate a user-selected executable without running it.
 pub fn check_exe(exe: &Path) -> Result<(), String> {
     if !exe.is_absolute() {
@@ -282,13 +317,17 @@ pub fn analyze(exe: Option<&Path>, help: Option<&Path>) -> Result<Value, String>
 }
 
 /// Build a conservative dry-run plan from an analysis. Never writes or launches.
-pub fn plan(analysis: &Value, target_fps: u32, budget_min: u32) -> Result<Value, String> {
+pub fn check_budget(target_fps: u32, budget_min: u32) -> Result<(), String> {
     if !(1..=240).contains(&target_fps) {
         return Err("--target-fps must be 1..=240".into());
     }
     if !(1..=480).contains(&budget_min) {
         return Err("--budget-min must be 1..=480".into());
     }
+    Ok(())
+}
+pub fn plan(analysis: &Value, target_fps: u32, budget_min: u32) -> Result<Value, String> {
+    check_budget(target_fps, budget_min)?;
     if analysis["game"] != "stk" {
         return Err("plan stk needs an stk analysis".into());
     }

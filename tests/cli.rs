@@ -537,3 +537,41 @@ fn offline_lab() {
     assert_eq!(plan["evidence"], "offline");
     assert_eq!(plan["candidates"].as_array().unwrap().len(), 3);
 }
+
+#[test]
+fn motion_flags_transient_and_rejects_incomplete_sequences() {
+    let dir = fresh("motion");
+    let a = dir.join("a");
+    let b = dir.join("b");
+    for folder in [&a, &b] {
+        fs::create_dir_all(folder).unwrap();
+        for name in ["0000.ppm", "0001.ppm", "0002.ppm"] {
+            fs::write(folder.join(name), b"P6\n1 1\n255\n\0\0\0").unwrap();
+        }
+    }
+    let run = || {
+        ember(&[
+            "motion",
+            s(&a),
+            s(&b),
+            "--frames",
+            "3",
+            "--pose",
+            "clip",
+            "--test-pose",
+            "clip",
+            "--json",
+        ])
+    };
+    assert_eq!(
+        success(&run())["absolute_rgb_residual_changes"][0]["peak"],
+        0
+    );
+    fs::write(b.join("0001.ppm"), b"P6\n1 1\n255\n\xff\xff\xff").unwrap();
+    let v = success(&run());
+    for i in 0..2 {
+        assert_eq!(v["absolute_rgb_residual_changes"][i]["peak"], 255);
+    }
+    fs::remove_file(b.join("0002.ppm")).unwrap();
+    failure(&run(), "0002.ppm");
+}

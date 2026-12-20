@@ -10,6 +10,7 @@ use std::{fs::File, path::Path, process::ExitCode};
 
 const HELP: &str = r#"Ember | local frame pacing research
   ember doctor
+  ember discover stk
   ember analyze stk (--help-file FILE | --exe TRUSTED_ABSOLUTE_PATH)
   ember plan stk (--help-file FILE | --exe TRUSTED_ABSOLUTE_PATH) --target-fps 30 --budget-min 18 --dry-run
   ember import --csv FILE --manifest FILE --out NEW_FILE
@@ -18,6 +19,7 @@ const HELP: &str = r#"Ember | local frame pacing research
   ember series DIRECTORY --pairs 5
   ember texture SCENERY.ppm NEW_PACK.json --opaque-srgb-scenery
   ember geometry GRID.json NEW_LOD.json
+  ember motion BASE_DIR TEST_DIR --frames N --pose ID --test-pose ID
   ember visual BASE.ppm TEST.ppm --pose ID --test-pose ID
 Append --json for machine-readable output."#;
 
@@ -59,6 +61,7 @@ fn run(mut args: Vec<String>) -> Result<Value, String> {
             finish(&args)?;
             Ok(doctor::report())
         }
+        "discover" if args == ["stk"] => Ok(stk::discover()),
         "analyze" | "plan" if args.first().is_some_and(|s| s == "stk") => {
             args.remove(0);
             let exe = take(&mut args, "--exe");
@@ -75,6 +78,9 @@ fn run(mut args: Vec<String>) -> Result<Value, String> {
                 None
             };
             finish(&args)?;
+            if let Some((fps, min)) = plan {
+                stk::check_budget(fps, min)?;
+            }
             let analysis = stk::analyze(
                 exe.as_deref().map(Path::new),
                 help.as_deref().map(Path::new),
@@ -118,11 +124,19 @@ fn run(mut args: Vec<String>) -> Result<Value, String> {
             }
             ember::images::texture(Path::new(&args[0]), Path::new(&args[1]))
         }
-        "visual" => {
+        "visual" | "motion" => {
+            let count = if command == "motion" {
+                Some(number(&mut args, "--frames")?)
+            } else {
+                None
+            };
             let pose = require(&mut args, "--pose")?;
             let test = require(&mut args, "--test-pose")?;
             if args.len() != 2 || pose.trim().is_empty() || pose != test {
                 return Err("need two images and identical declared poses".into());
+            }
+            if let Some(n) = count {
+                return ember::images::motion(Path::new(&args[0]), Path::new(&args[1]), n);
             }
             ember::images::visual(Path::new(&args[0]), Path::new(&args[1]))
         }

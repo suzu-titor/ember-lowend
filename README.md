@@ -14,11 +14,12 @@ cargo build --release --locked
 ./target/release/ember import --csv tests/fixtures/stock.csv --manifest tests/fixtures/stock.json --out runs/stock.json
 ./target/release/ember import --csv tests/fixtures/candidate.csv --manifest tests/fixtures/candidate.json --out runs/candidate.json
 ./target/release/ember compare runs/stock.json runs/candidate.json --json
+./target/release/ember discover stk
 ./target/release/ember analyze stk --help-file tests/fixtures/stk-help.txt
 ./target/release/ember plan stk --help-file tests/fixtures/stk-help.txt --target-fps 30 --budget-min 18 --dry-run
 ```
 
-Append `--json` for machine-readable output. Use `--help` to list commands. To inspect a trusted installation replace `--help-file FILE` with `--exe ABSOLUTE_PATH`. This executes help and version probes even during planning. Offline help cannot launch programs. No benchmark runs automatically.
+Append `--json` for machine-readable output. Use `--help` to list commands. Discovery checks common system locations without executing a match or establishing trust. To inspect a trusted installation replace `--help-file FILE` with `--exe ABSOLUTE_PATH`. This executes help and version probes even during planning. Offline help cannot launch programs. No benchmark runs automatically.
 
 | Evidence | Result |
 | --- | --- |

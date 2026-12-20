@@ -157,6 +157,47 @@ pub fn visual(a: &Path, b: &Path) -> Result<Value, String> {
     )
 }
 
+/// Compare changes in RGB error over time. Constant bias cancels.
+/// Hold only one signed residual and the current pair of RGB images.
+pub fn motion(a: &Path, b: &Path, frames: u32) -> Result<Value, String> {
+    if !(2..=120).contains(&frames) {
+        return Err("expected 2-120 matched frames".into());
+    }
+    let mut previous = Vec::new();
+    let mut size = None;
+    let mut transitions = Vec::new();
+    for frame in 0..frames {
+        let name = format!("{frame:04}.ppm");
+        let left = Image::read(&a.join(&name)).map_err(|e| format!("baseline {name}: {e}"))?;
+        let right = Image::read(&b.join(&name)).map_err(|e| format!("candidate {name}: {e}"))?;
+        let dims = (left.w, left.h);
+        if dims != (right.w, right.h) || *size.get_or_insert(dims) != dims {
+            return Err(format!("dimensions changed at {name}"));
+        }
+        if frame == 0 {
+            previous.resize(left.pixels.len(), 0i16);
+        }
+        let mut sum = 0u64;
+        let mut peak = 0;
+        for ((old, x), y) in previous.iter_mut().zip(left.pixels).zip(right.pixels) {
+            let delta = i16::from(y) - i16::from(x);
+            let change = delta.abs_diff(*old);
+            peak = peak.max(change);
+            sum += u64::from(change);
+            *old = delta;
+        }
+        if frame > 0 {
+            transitions.push(
+                json!({"to_frame":frame,"peak":peak,"mean":sum as f64/previous.len() as f64}),
+            );
+        }
+    }
+    Ok(
+        json!({"dimensions":size,"absolute_rgb_residual_changes":transitions,
+        "review":"Inspect peaks for flicker or popping. Misalignment also produces peaks. Check static defects separately."}),
+    )
+}
+
 #[test]
 fn linear_filter_and_header() {
     let img = Image::parse(b"P6\n2 1\n255\n\0\0\0\xff\xff\xff".to_vec()).unwrap();
