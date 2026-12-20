@@ -4,6 +4,7 @@ param(
     [Parameter(Mandatory)][string]$Game,
     [Parameter(Mandatory)][string]$Out,
     [ValidateSet('Stock','Low','ReducedAF','Asset')][string]$Profile = 'Low',
+    [ValidateSet('1920x1080','1280x720','960x540','854x480','640x360')][string]$Size = '1280x720',
     [string]$PresentMon,
     [switch]$PowerSaving,
     [switch]$Memory,
@@ -46,7 +47,8 @@ if ($PresentMon) {
         throw 'Expected official PresentMon console 2.6.1 x64'
     }
 }
-$flags = '--benchmark --windowed --screensize=1280x720'
+$width,$height = $Size.Split('x')
+$flags = "--benchmark --windowed --screensize=$Size"
 $video = 'enable_dynamic_lights="true" enable_bloom="false" enable_glow="false" enable_light_shaft="false" hq_mipmap="false" ssr="false"'
 $gfx = 'animated-characters="true" mlaa="false" ssao="false" light_scatter="false" Degraded_IBL="true" pcss="false"'
 if ($Profile -ne 'Stock') {
@@ -197,15 +199,17 @@ Write-Record 'renderer.json' @{renderer=$device}
 if (($IntelVulkan -or $PowerSaving) -and $device -notmatch 'Intel') { throw 'Intel renderer not confirmed' }
 [xml]$saved = Get-Content -LiteralPath "$config/config.xml" -Raw
 if ($saved.stkconfig.'camera-present'.value -ne '1' -or $saved.stkconfig.GFX.'swap-interval-vsync' -ne '0' -or
-    $saved.stkconfig.Video.fullscreen -ne 'false' -or $saved.stkconfig.Video.width -ne '1280' -or
-    $saved.stkconfig.Video.height -ne '720') { throw 'Unexpected camera, VSync or display mode' }
+    $saved.stkconfig.Video.fullscreen -ne 'false' -or $saved.stkconfig.Video.width -ne $width -or
+    $saved.stkconfig.Video.height -ne $height -or $saved.stkconfig.Video.scale_rtts_factor -ne '1.000000') {
+    throw 'Unexpected camera, VSync, scale or display mode'
+}
 $cpu = Get-Item "$config/*.profile-black_forest-cpu-0.csv"
 $report = Get-Item "$config/*.perf-report-black_forest.csv"
 $result = & $ember stk-native --cpu $cpu.FullName --report $report.FullName --json
 if ($LASTEXITCODE) { throw 'Rejected native recording' }
 $data = $result | ConvertFrom-Json
 $g = $data.graphics
-if ($g.'Resolution width' -ne 1280 -or $g.'Resolution height' -ne 720 -or $g.'Render resolution' -ne 1) {
+if ($g.'Resolution width' -ne [int]$width -or $g.'Resolution height' -ne [int]$height -or $g.'Render resolution' -ne 1) {
     throw 'Resolution mismatch'
 }
 if ($data.metrics.total_ms -lt 37000 -or $data.metrics.total_ms -gt 41000) {

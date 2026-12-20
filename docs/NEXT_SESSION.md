@@ -1,5 +1,7 @@
 # Development handoff
 
+Read [renderer analysis](RENDERER_ANALYSIS.md) and [the new sweep](OPTIMIZATION_RESULTS.md) before selecting further experiments. Window size and internal world scale are separate treatments.
+
 Start with README.md and docs/BENCHMARKS.md. The original specification remains in Ember Engineering. The historical drafts are superseded by src/main.rs and .github/workflows/check.yml. Check git status and fetch main before editing. Use the four checks in CONTRIBUTING.md.
 
 M1 is fixture tested. Read-only system-location discovery, SuperTuxKart help parsing, explicit trusted probes, conservative dry-run planning, manual trial scheduling and series reports are implemented. The offline labs include matched stills and temporal RGB residuals. They are deliberately narrow. See ROADMAP.md and docs/KNOWN_ISSUES.md for unmet gates.

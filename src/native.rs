@@ -45,6 +45,25 @@ fn parse(cpu: impl BufRead, report: &str) -> Result<Value, String> {
         return Err("expected STK 1.5 CPU thread 0 Main loop marker".into());
     }
     let columns = header.matches("\",").count();
+    // Marker numbers vary between builds. Only summarize named, inclusive
+    // CPU intervals. They overlap, and include blocking and preemption.
+    let names = [
+        "Update race",
+        "IrrDriver update",
+        "drawAll() for kart 0",
+        "renderPlayerView() for kart 0",
+        "World::update (Track object manager)",
+    ];
+    let mut children: Vec<_> = header
+        .split('"')
+        .skip(1)
+        .step_by(2)
+        .enumerate()
+        .filter_map(|(index, label)| {
+            let (name, _) = label.rsplit_once('(')?;
+            names.contains(&name).then_some((index, name, 0u64, 0u32))
+        })
+        .collect();
     let mut us = 0u64;
     let mut times = Vec::new();
     let mut excluded = 0;
@@ -55,10 +74,17 @@ fn parse(cpu: impl BufRead, report: &str) -> Result<Value, String> {
         if row.split(',').count() != columns {
             return Err(bad());
         }
-        let mut markers = row.split(',').map(|v| v.trim().parse::<u32>());
-        let t = markers.next().ok_or_else(bad)?.map_err(|_| bad())?;
-        if markers.any(|v| v.is_err()) {
-            return Err(bad());
+        let mut t = 0;
+        let mut selected = children.iter_mut().peekable();
+        for (index, value) in row.split(',').enumerate() {
+            let value = value.trim().parse::<u32>().map_err(|_| bad())?;
+            if index == 0 {
+                t = value;
+            } else if t != 0 && selected.peek().is_some_and(|c| c.0 == index) {
+                let (_, _, sum, max) = selected.next().unwrap();
+                *sum += u64::from(value);
+                *max = (*max).max(value);
+            }
         }
         if i == 0 && t == 0 {
             excluded = 1;
@@ -77,11 +103,23 @@ fn parse(cpu: impl BufRead, report: &str) -> Result<Value, String> {
     if totals != [times.len().to_string(), (us / 1000).to_string()] {
         return Err("STK frame count or elapsed milliseconds disagree with report".into());
     }
+    let metrics = metrics::compute(&times, 30)?;
+    let mut markers = serde_json::Map::new();
+    for (_, name, sum, max) in children {
+        markers.insert(
+            name.into(),
+            json!({
+                "mean_ms": sum as f64 / 1000. / times.len() as f64,
+                "max_ms": max as f64 / 1000.
+            }),
+        );
+    }
     Ok(json!({
         "source": "stk-1.5-main-loop",
         "excluded_initial_zero": excluded,
         "graphics": settings,
-        "metrics": metrics::compute(&times, 30)?
+        "inclusive_cpu_markers": markers,
+        "metrics": metrics
     }))
 }
 
@@ -104,6 +142,19 @@ pub fn read(cpu: &Path, report: &Path) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn inclusive_markers_follow_names_and_skip_initial_zero() {
+        let report = format!(
+            "Total frame count, Total profiling time (ms),\n2, 30,\n\n{GRAPHICS}\nValues, 1280, 720, 1,{}",
+            " 0,".repeat(18)
+        );
+        let cpu = "#  \"Main loop(1)\", \"Other(2)\", \"drawAll() for kart 0(3)\",\n0,0,9000,\n10000,5,1000,\n20000,7,3000,\n";
+        let run = parse(cpu.as_bytes(), &report).unwrap();
+        assert_eq!(
+            run["inclusive_cpu_markers"]["drawAll() for kart 0"],
+            json!({"mean_ms":2.0,"max_ms":3.0})
+        );
+    }
     #[test]
     fn native_trace_requires_matching_totals_and_marker() {
         let report = format!(

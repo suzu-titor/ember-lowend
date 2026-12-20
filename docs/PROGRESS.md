@@ -1,5 +1,7 @@
 # Evidence log
 
+- 2026-12-20 - [Ten-run output sweep](OPTIMIZATION_RESULTS.md) on Intel UHD. All five window sizes verified. A resolution-sensitive cost is visible. Historical slow runs show both sustained slowdowns and isolated stalls. Added inclusive CPU marker summaries and an A/A screen.
+
 - 2026-12-20 — [Black Forest](BLACK_FOREST.md) on Intel UHD Vulkan. Four A/A pairs and five complete pairs per candidate. Reduced filtering and grass thinning both failed screening. Engine traces only. PresentMon denied, no uplift verified.
 
 - Resumed clean main at b8f0cf6. Reproduced all 42 original library tests and library Clippy with Rust 1.100.0 on Windows x64 MSVC.

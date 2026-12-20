@@ -44,6 +44,7 @@ pub mod geometry;
 pub mod images;
 pub mod metrics;
 pub mod native;
+pub mod repeatability;
 pub mod report;
 pub mod series;
 pub mod trace;
