@@ -10,6 +10,8 @@ const HELP: &str = r#"Ember | local frame pacing research
   ember doctor
   ember import --csv FILE --manifest FILE --out NEW_FILE
   ember compare BASELINE CANDIDATE
+  ember schedule --pairs 5 --seconds 90 --budget-min 60
+  ember series DIRECTORY --pairs 5
 Append --json for machine-readable output."#;
 
 fn take(args: &mut Vec<String>, key: &str) -> Option<String> {
@@ -22,6 +24,11 @@ fn take(args: &mut Vec<String>, key: &str) -> Option<String> {
 }
 fn require(args: &mut Vec<String>, key: &str) -> Result<String, String> {
     take(args, key).ok_or_else(|| format!("missing {key} value"))
+}
+fn number(args: &mut Vec<String>, key: &str) -> Result<u32, String> {
+    require(args, key)?
+        .parse()
+        .map_err(|_| format!("invalid number for {key}"))
 }
 fn flag(args: &mut Vec<String>, key: &str) -> bool {
     if let Some(i) = args.iter().position(|s| s == key) {
@@ -69,6 +76,20 @@ fn run(mut args: Vec<String>) -> Result<Value, String> {
             &Run::load(Path::new(&args[0]))?,
             &Run::load(Path::new(&args[1]))?,
         ),
+        "schedule" => {
+            let pairs = number(&mut args, "--pairs")?;
+            let seconds = number(&mut args, "--seconds")?;
+            let budget = number(&mut args, "--budget-min")?;
+            finish(&args)?;
+            ember::series::schedule(pairs, seconds, budget)
+        }
+        "series" => {
+            let pairs = number(&mut args, "--pairs")?;
+            if args.len() != 1 {
+                return Err("expected one run directory".into());
+            }
+            ember::series::analyze(Path::new(&args[0]), pairs)
+        }
         _ => Err("unknown command or invalid arguments, see --help".into()),
     }
 }

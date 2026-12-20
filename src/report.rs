@@ -156,6 +156,9 @@ impl Run {
     fn validate(&self) -> Result<(), String> {
         self.manifest.validate()?;
         let t = &self.trace;
+        if t.fixture_application && self.manifest.evidence != "synthetic" {
+            return Err("fixture application requires synthetic evidence".into());
+        }
         if t.excluded > 1
             || t.selected_rows != t.intervals.len() + t.excluded
             || t.selected_rows.saturating_add(t.other_rows) > trace::MAX_ROWS

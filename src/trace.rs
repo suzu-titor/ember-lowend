@@ -40,6 +40,8 @@ const SHOWN_CANDIDATES: usize = 8;
 pub struct Trace {
     /// Valid intervals in milliseconds, capture order.
     pub intervals: Vec<f64>,
+    #[serde(default)]
+    pub fixture_application: bool,
     /// Selected rows left out of `intervals` (the predecessor-less first row).
     pub excluded: usize,
     /// Selected rows flagged `Dropped = 1`; `None` when the column is absent.
@@ -221,6 +223,8 @@ pub(crate) fn parse_with_limits(
 
     // ---- rows ----
     let mut intervals: Vec<f64> = Vec::new();
+    let mut fixture_application = false;
+    let application = columns.get("Application").copied();
     let mut excluded = 0usize;
     let mut dropped = col_dropped.map(|_| 0usize);
     let mut selected_rows = 0usize;
@@ -256,6 +260,8 @@ pub(crate) fn parse_with_limits(
         }
 
         selected_rows += 1;
+        fixture_application |=
+            application.is_some_and(|col| rec[col].eq_ignore_ascii_case(b"fixture.exe"));
         if let (Some(c), Some(d)) = (col_dropped, dropped.as_mut()) {
             match text(&rec, c, "Dropped", line)? {
                 "0" => {}
@@ -316,6 +322,7 @@ pub(crate) fn parse_with_limits(
     }
 
     Ok(Trace {
+        fixture_application,
         intervals,
         excluded,
         dropped,

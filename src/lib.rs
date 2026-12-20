@@ -41,4 +41,5 @@ pub struct Manifest {
 pub mod doctor;
 pub mod metrics;
 pub mod report;
+pub mod series;
 pub mod trace;
